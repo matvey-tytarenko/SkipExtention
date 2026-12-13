@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "Кнопки для серий",
+  "version": "1.2.0",
+  "description": "Пропуск опенинга и переход к следующей серии поверх плеера HDrezka и Dream Cast.",
+  "permissions": ["activeTab", "storage"],
+  "action": {
+    "default_title": "Настройки опенинга",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": ["*://*.rezka.ag/*", "*://*.dreamerscast.com/*"],
+      "js": ["timing.js", "controls.js"],
+      "css": ["controls.css"],
+      "all_frames": true
+    },
+    {
+      "matches": ["*://*.dreamerscast.com/*"],
+      "js": ["dream-player.js"],
+      "world": "MAIN",
+      "all_frames": true
+    }
+  ]
+}

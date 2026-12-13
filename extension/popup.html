@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Тайминг опенинга</title>
+  <link rel="stylesheet" href="popup.css">
+  <script defer src="timing.js"></script>
+  <script defer src="popup.js"></script>
+</head>
+<body>
+  <h1>Тайминг опенинга</h1>
+  <p id="title"></p>
+  <form hidden>
+    <label for="start">Начало</label>
+    <div class="row">
+      <input id="start" placeholder="0:35" required aria-describedby="hint">
+      <button type="button" class="capture" data-for="start" aria-label="Взять начало из плеера">Из плеера</button>
+    </div>
+    <label for="end">Конец</label>
+    <div class="row">
+      <input id="end" placeholder="2:05" required aria-describedby="hint">
+      <button type="button" class="capture" data-for="end" aria-label="Взять конец из плеера">Из плеера</button>
+    </div>
+    <p id="hint">Формат М:СС или число секунд</p>
+    <div class="row">
+      <button class="save" type="submit">Сохранить</button>
+      <button type="button" id="reset">Сбросить</button>
+    </div>
+  </form>
+  <p role="status" id="status"></p>
+</body>
+</html>
