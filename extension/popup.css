@@ -44,7 +44,7 @@ label {
   margin-bottom: 10px;
 }
 
-button, input {
+button, input, select {
   box-sizing: border-box;
   min-width: 0;
   border: 1px solid #49515d;
@@ -53,6 +53,11 @@ button, input {
   background: #252a33;
   color: inherit;
   font: inherit;
+}
+
+select {
+  width: 100%;
+  margin-bottom: 12px;
 }
 
 input, .save {

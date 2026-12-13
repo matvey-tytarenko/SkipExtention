@@ -3,6 +3,9 @@
   const playerSelector = '#cdnplayer, #player, [id^="playerjs"], .video-js, .plyr, .jwplayer';
   const nextLabel = /^(?:следующ(?:ая серия|ий эпизод)|next episode)[.!→» ]*$/i;
   const introLabel = /^(?:пропустить (?:опенинг|вступление|заставку)|skip (?:intro|opening))[.!→» ]*$/i;
+  const introChapter = /^(?:опенинг|вступление|заставка|intro|opening)(?:\s*\d+)?$/i;
+  const episodeSelectors = ['[data-episode]', '[data-episode-id]', '.episode-item', '[role="tab"]'];
+  const episodeLabel = /^(?:серия\s*)?\d+(?:\s*серия)?$/i;
   const command = 'series-buttons:next';
   const overlay = document.createElement('div');
   overlay.id = 'series-buttons';
@@ -27,24 +30,73 @@
   let player;
   let messageTimer;
   let timingKey;
+  let episodeKey;
   let intro;
   let timingRevision = 0;
+  let pageUrl = window === window.top ? location.href : document.referrer;
 
-  function loadTiming(url = location.href) {
-    const key = seriesTimingKey(url);
-    if (key === timingKey) return;
+  function currentEpisode() {
+    if (rezka) {
+      const active = document.querySelector('.b-simple_episode__item.active');
+      const episode = active?.dataset.episode_id || active?.dataset.id;
+      const season = active?.dataset.season_id ||
+        document.querySelector('.b-simple_season__item.active')?.dataset.tab_id;
+      if (episode && season) return `s${season}-e${episode}`;
+      const match = pageUrl.match(/#s:(\d+)-e:(\d+)/);
+      return match ? `s${match[1]}-e${match[2]}` : undefined;
+    }
+
+    for (const selector of episodeSelectors) {
+      const active = document.querySelector(
+        `${selector}:is(.active, .selected, [aria-current="true"], [aria-selected="true"])`
+      );
+      if (!active) continue;
+      const label = active.textContent.trim();
+      const id = active.dataset.episode || active.dataset.episodeId;
+      if (id || episodeLabel.test(label)) return id || label.match(/\d+/)[0];
+    }
+
+    if (player) {
+      player.dispatchEvent(new Event('series-buttons:episode', { bubbles: true }));
+      const id = player.getAttribute('data-series-buttons-episode');
+      if (id) return id;
+    }
+    return undefined;
+  }
+
+  function loadTiming(force = false) {
+    const key = pageUrl && seriesTimingKey(pageUrl);
+    const perEpisode = seriesEpisodeTimingKey(key, currentEpisode());
+    if (!force && key === timingKey && perEpisode === episodeKey) return;
+    if (!force) intro = undefined;
     timingKey = key;
-    intro = undefined;
+    episodeKey = perEpisode;
     const revision = ++timingRevision;
-    if (key) chrome.storage.local.get(key).then(values => {
+    if (key) chrome.storage.local.get(perEpisode ? [key, perEpisode] : [key]).then(values => {
       if (revision !== timingRevision) return;
-      intro = values[key];
+      intro = values[perEpisode] || values[key];
       refresh();
     });
   }
 
+  function openingChapter() {
+    for (const track of media?.textTracks || []) {
+      if (track.kind !== 'chapters') continue;
+      if (track.mode === 'disabled') track.mode = 'hidden';
+      for (const cue of track.cues || []) {
+        if (introChapter.test(cue.text?.trim()) && cue.endTime > cue.startTime) {
+          return { start: cue.startTime, end: cue.endTime };
+        }
+      }
+    }
+    return undefined;
+  }
+
   function visible(element) {
     if (!element?.getClientRects().length) return false;
+    if (element.checkVisibility && !element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) {
+      return false;
+    }
     const style = getComputedStyle(element);
     return style.visibility === 'visible' && style.opacity !== '0';
   }
@@ -82,19 +134,14 @@
   }
 
   function nextListedEpisode() {
-    for (const selector of [
-      '[data-episode]',
-      '[data-episode-id]',
-      '.episode-item',
-      '[role="tab"]'
-    ]) {
+    for (const selector of episodeSelectors) {
       const active = document.querySelector(
         `${selector}:is(.active, .selected, [aria-current="true"], [aria-selected="true"])`
       );
       const candidate = followingItem(active, selector);
       if (visible(candidate) &&
           (selector !== '[role="tab"]' ||
-            [active, candidate].every(item => /^(?:серия\s*)?\d+(?:\s*серия)?$/i.test(item.textContent.trim())))) {
+            [active, candidate].every(item => episodeLabel.test(item.textContent.trim())))) {
         return candidate;
       }
     }
@@ -103,7 +150,7 @@
   }
 
   skip.addEventListener('click', () => {
-    const nativeSkip = !intro && player && findControl(player, introLabel);
+    const nativeSkip = player && findControl(player, introLabel);
     if (nativeSkip) {
       nativeSkip.click();
       return;
@@ -112,8 +159,8 @@
       showMessage('Сначала запусти видео');
       return;
     }
-    const timing = intro || defaultSeriesIntro;
-    if (media.currentTime >= timing.start && media.currentTime < timing.end) {
+    const timing = openingChapter() || intro;
+    if (timing && media.currentTime >= timing.start && media.currentTime < timing.end) {
       media.currentTime = Math.min(timing.end, media.duration);
       refresh();
     }
@@ -138,7 +185,7 @@
   }
 
   function placeOverlay() {
-    if (window === window.top) loadTiming();
+    if (window === window.top) pageUrl = location.href;
     const fullscreen = document.fullscreenElement;
     const scope = fullscreen || document;
     const candidates = Array.from(scope.querySelectorAll('video'))
@@ -150,9 +197,10 @@
     player = media?.closest(playerSelector) || media?.parentElement ||
       Array.from(scope.querySelectorAll('#cdnplayer, #player')).find(element =>
         visible(element) && element.querySelector('iframe'));
+    loadTiming();
     const rect = (media || player)?.getBoundingClientRect();
-    const buttons = seriesButtonVisibility(media?.currentTime, media?.duration, intro,
-      Boolean(!intro && player && findControl(player, introLabel)));
+    const buttons = seriesButtonVisibility(media?.currentTime, media?.duration, openingChapter() || intro,
+      Boolean(player && findControl(player, introLabel)));
     skip.hidden = !buttons.skip;
     next.hidden = !buttons.next;
 
@@ -185,20 +233,20 @@
   const observer = new MutationObserver(refresh);
   observer.observe(document.body, { childList: true, subtree: true });
   for (const type of ['scroll', 'resize', 'fullscreenchange', 'loadedmetadata', 'durationchange',
-    'play', 'timeupdate', 'seeking', 'emptied', 'popstate']) {
+    'load', 'play', 'timeupdate', 'seeking', 'emptied', 'popstate', 'hashchange']) {
     window.addEventListener(type, refresh, { capture: true, passive: true });
   }
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area !== 'local' || !timingKey || !changes[timingKey]) return;
-    timingRevision++;
-    intro = changes[timingKey].newValue;
-    refresh();
+    if (area === 'local' && (changes[timingKey] || changes[episodeKey])) loadTiming(true);
   });
   chrome.runtime.onMessage.addListener((request, sender, reply) => {
     if (request.type !== 'series-buttons:timestamp') return;
-    if (request.url) loadTiming(request.url);
-    if (media && Number.isFinite(media.duration)) reply({ time: media.currentTime });
+    if (request.url) pageUrl = request.url;
+    loadTiming();
+    const episode = currentEpisode();
+    if ((media && Number.isFinite(media.duration)) || episode) {
+      reply({ time: media?.currentTime, episode });
+    }
   });
-  if (window !== window.top && document.referrer) loadTiming(document.referrer);
   refresh();
 })();

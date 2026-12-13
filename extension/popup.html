@@ -12,6 +12,11 @@
   <h1>Тайминг опенинга</h1>
   <p id="title"></p>
   <form hidden>
+    <label for="scope">Применить к</label>
+    <select id="scope">
+      <option value="title">Всему тайтлу</option>
+      <option value="episode">Текущей серии</option>
+    </select>
     <label for="start">Начало</label>
     <div class="row">
       <input id="start" placeholder="0:35" required aria-describedby="hint">
@@ -25,7 +30,7 @@
     <p id="hint">Формат М:СС или число секунд</p>
     <div class="row">
       <button class="save" type="submit">Сохранить</button>
-      <button type="button" id="reset">Сбросить</button>
+      <button type="button" id="reset">Удалить</button>
     </div>
   </form>
   <p role="status" id="status"></p>

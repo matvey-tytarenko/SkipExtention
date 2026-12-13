@@ -1,6 +1,3 @@
-const defaultSeriesIntro = { start: 0, end: 90 };
-const nextSeriesTime = 20 * 60;
-
 function seriesTimingKey(url) {
   const { hostname, pathname } = new URL(url);
   const host = hostname.match(/(?:^|\.)(rezka\.ag|dreamerscast\.com)$/)?.[1];
@@ -10,6 +7,10 @@ function seriesTimingKey(url) {
     ? path.match(/\/(\d+)-[^/]+\.html(?:\/|$)/)?.[1]
     : path.match(/\/release\/(\d+)(?:[-/]|$)/)?.[1];
   return path ? `intro:${host}:${title || path}` : undefined;
+}
+
+function seriesEpisodeTimingKey(titleKey, episode) {
+  return titleKey && episode ? `episode:${titleKey}:${encodeURIComponent(episode)}` : undefined;
 }
 
 function seriesTime(value) {
@@ -26,13 +27,8 @@ function seriesTimeLabel(value) {
 
 function seriesButtonVisibility(time, duration, intro, nativeIntro) {
   const ready = Number.isFinite(duration) && duration > 0;
-  const timing = intro || defaultSeriesIntro;
-  const nextAt = duration > nextSeriesTime
-    ? nextSeriesTime
-    : duration - Math.min(90, duration * 0.1);
   return {
-    skip: (Number.isFinite(time) && time >= timing.start &&
-      time < (ready ? Math.min(timing.end, duration) : timing.end)) || (!intro && nativeIntro),
-    next: ready && time >= nextAt
+    skip: Boolean(nativeIntro || (ready && intro && time >= intro.start && time < Math.min(intro.end, duration))),
+    next: ready && time >= Math.max(0, duration - 90)
   };
 }
